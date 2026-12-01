@@ -82,9 +82,42 @@ export default async function handler(req, res) {
       }
     }
 
-    // 2. High-Performance Dedicated Cloud Storage for this specific image:
-    // Creates a dedicated permanent cloud bin for this photo
-    // This allows the main news bin to store only lightweight URLs without hitting the 100KB limit
+    // 2. Primary Fast Direct Image CDN: Catbox (permanent direct HTTPS .jpg URL, zero 100KB bin bloat)
+    try {
+      const matches = typeof image === 'string' ? image.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/) : null;
+      if (matches && matches.length === 3) {
+        const mimeType = matches[1] || 'image/jpeg';
+        const ext = mimeType.includes('png') ? 'png' : mimeType.includes('webp') ? 'webp' : 'jpg';
+        const imgBuffer = Buffer.from(matches[2], 'base64');
+        const formData = new FormData();
+        formData.append('reqtype', 'fileupload');
+        formData.append('fileToUpload', new Blob([imgBuffer], { type: mimeType }), `omerga_${Date.now()}.${ext}`);
+
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 8000);
+        const catboxRes = await fetch('https://catbox.moe/user/api.php', {
+          method: 'POST',
+          body: formData,
+          signal: controller.signal
+        });
+        clearTimeout(timeout);
+
+        if (catboxRes.ok) {
+          const uploadedUrl = (await catboxRes.text()).trim();
+          if (uploadedUrl && uploadedUrl.startsWith('https://')) {
+            return res.status(200).json({
+              success: true,
+              url: uploadedUrl,
+              provider: 'catbox-cdn'
+            });
+          }
+        }
+      }
+    } catch (catErr) {
+      console.warn('Catbox upload note:', catErr.message);
+    }
+
+    // 3. Secondary Fallback: Dedicated Cloud Storage bin for this specific image
     try {
       const createBinRes = await fetch('https://extendsclass.com/api/json-storage/bin', {
         method: 'POST',

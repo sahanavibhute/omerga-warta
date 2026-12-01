@@ -138,14 +138,11 @@ export default function AdminPage() {
   const isRashiInitializedRef = useRef(false);
   const isAdsInitializedRef = useRef(false);
 
-  // Save changes to localStorage and Cloud Storage so all devices see updates
+  // Persist news list locally in browser storage (explicit cloud sync happens on publish/edit/delete)
   useEffect(() => {
     try {
       localStorage.setItem('ow_news_v2', JSON.stringify(news));
     } catch (e) {}
-    if (isNewsInitializedRef.current) {
-      saveNewsToCloud(news);
-    }
   }, [news]);
 
   useEffect(() => {

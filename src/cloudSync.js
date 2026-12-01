@@ -80,7 +80,10 @@ async function saveFullBinData(data) {
       body: JSON.stringify({ full: data })
     });
     if (res.ok) {
-      return true;
+      const json = await res.json().catch(() => null);
+      if (json && json.saved === true) {
+        return true;
+      }
     }
   } catch (e) {
     console.warn('Same-origin save note:', e);

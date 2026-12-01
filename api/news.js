@@ -170,14 +170,33 @@ export default async function handler(req, res) {
       // Save to Upstash if reachable
       saveToUpstash(existing).catch(() => {});
 
-      // ALWAYS save directly to persistent ExtendsClass cloud bin
-      const extendsRes = await fetch(EXTENDSCLASS_URL, {
+      // ALWAYS save directly to persistent ExtendsClass cloud bin (with retry on transient 503)
+      const bodyStr = JSON.stringify(existing);
+      let extendsRes = await fetch(EXTENDSCLASS_URL, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(existing)
+        body: bodyStr
       });
 
-      return res.status(200).json({ success: true, count: existing.news?.length || 0, saved: extendsRes.ok });
+      if (!extendsRes.ok && extendsRes.status >= 500) {
+        await new Promise(r => setTimeout(r, 800));
+        extendsRes = await fetch(EXTENDSCLASS_URL, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: bodyStr
+        });
+      }
+
+      if (!extendsRes.ok) {
+        return res.status(502).json({
+          success: false,
+          saved: false,
+          upstreamStatus: extendsRes.status,
+          error: `Cloud storage rejected save (HTTP ${extendsRes.status})`
+        });
+      }
+
+      return res.status(200).json({ success: true, count: existing.news?.length || 0, saved: true });
     } catch (err) {
       console.error('API news save error:', err);
       return res.status(500).json({ error: err.message });
