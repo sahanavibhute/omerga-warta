@@ -82,7 +82,43 @@ export default async function handler(req, res) {
       }
     }
 
-    // 2. Primary Fast Direct Image CDN: Catbox (permanent direct HTTPS .jpg URL, zero 100KB bin bloat)
+    // 2. Primary Fast Direct Image CDN: Freeimage.host (permanent direct HTTPS .jpg CDN URL, works from Vercel Edge)
+    try {
+      const base64Body = typeof image === 'string' && image.includes(',') ? image.split(',')[1] : image;
+      if (base64Body) {
+        const formParams = new URLSearchParams();
+        formParams.append('key', '6d207e02198a847aa98d0a2a901485a5');
+        formParams.append('action', 'upload');
+        formParams.append('source', base64Body);
+        formParams.append('format', 'json');
+
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 9000);
+        const fiRes = await fetch('https://freeimage.host/api/1/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: formParams.toString(),
+          signal: controller.signal
+        });
+        clearTimeout(timeout);
+
+        if (fiRes.ok) {
+          const fiJson = await fiRes.json();
+          const directUrl = fiJson?.image?.url || fiJson?.image?.display_url;
+          if (directUrl && directUrl.startsWith('https://')) {
+            return res.status(200).json({
+              success: true,
+              url: directUrl,
+              provider: 'freeimage-cdn'
+            });
+          }
+        }
+      }
+    } catch (fiErr) {
+      console.warn('Freeimage upload note:', fiErr.message);
+    }
+
+    // 3. Secondary Direct Image CDN: Catbox (permanent direct HTTPS .jpg URL)
     try {
       const matches = typeof image === 'string' ? image.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/) : null;
       if (matches && matches.length === 3) {
